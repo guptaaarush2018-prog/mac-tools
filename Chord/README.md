@@ -1,106 +1,277 @@
-# Chord
+Chord
 
-A menu-bar key binder for macOS. One line of config binds any key combination —
-including multi-key chords — to any shell command.
+A lightweight menu-bar key binder for macOS.
 
-MacTask already had to solve the hard parts of this: a session-wide event tap that
-survives being disabled, and an ad-hoc signature stable enough that macOS keeps the
-Accessibility grant across rebuilds. Chord is those parts, pointed at a config file
-instead of two hardcoded hotkeys.
+Define a key combination — including multi-key chords — and bind it to any shell command with a single line of configuration.
 
-## Build & install
+Chord uses a system-wide event tap to capture keyboard input, automatically recovers if macOS disables the tap, and uses a stable ad-hoc signature so the Accessibility permission survives rebuilds.
 
-```bash
-./build.sh          # builds to ~/Applications/Chord.app
-./build.sh --run    # …and restarts it
-```
+Features
 
-## First run
+Global key bindings — Bind keys and key combinations system-wide.
 
-macOS requires Accessibility permission to read the key stream. On first launch
-Chord shows an orange ⚠︎ in the menu bar and opens
-**System Settings → Privacy & Security → Accessibility** — enable **Chord** there.
-No relaunch needed; it notices the grant within a second.
+Multi-key chords — Trigger commands with sequences such as hyper-g h.
 
-A starter `~/.config/chord/chords.conf` is written on first run.
+Any shell command — Pipes, quotes, &&, variables, and other shell features work.
 
-## The config
+Live configuration — Changes take effect as soon as the config file is saved.
 
-```
+Config validation — Duplicate bindings, shadowed chords, and invalid keys are reported with line numbers.
+
+Menu-bar interface — View bindings, errors, and command results without opening a terminal.
+
+Reliable event capture — The event tap runs on its own high-priority thread and automatically re-arms if macOS disables it.
+
+Build & Install
+./build.sh
+
+
+Builds Chord.app to:
+
+~/Applications/Chord.app
+
+
+To build and launch:
+
+./build.sh --run
+
+First Run
+
+Chord needs Accessibility permission to read keyboard events.
+
+On first launch, an orange ⚠︎ appears in the menu bar and Chord opens:
+
+System Settings → Privacy & Security → Accessibility
+
+Enable Chord in the list.
+
+You don't need to restart the app. Chord detects the permission within about a second.
+
+A starter configuration is also created at:
+
+~/.config/chord/chords.conf
+
+Configuration
+
+The basic syntax is:
+
 chord = command
-```
 
-Everything after the first `=` goes to `/bin/sh`, so pipes, quotes, `&&` and
-variables all work. Lines starting with `#` are comments.
 
-```conf
+Everything after the first = is passed to /bin/sh, so shell features such as pipes, quotes, &&, and variables are supported.
+
+Lines beginning with # are comments.
+
+Examples
 hyper-t = open -a Terminal
-⌃⌥⌘F    = open -a Finder ~/Downloads
+⌃⌥⌘F = open -a Finder ~/Downloads
 cmd-shift-4 = screencapture -i -c
 hyper-d = date | pbcopy
 
-# A two-step chord: nothing fires until the second key.
+# Two-step chords
 hyper-g h = open https://github.com
 hyper-g m = open https://mail.google.com
 
-set chord-timeout 1500      # ms to wait for the next key of a chord
-```
+# Wait up to 1500 ms for the next chord key
+set chord-timeout 1500
 
-**Modifiers** attach to the key with hyphens — `ctrl` (`control`, `^`), `alt`
-(`opt`, `option`), `cmd` (`command`), `shift`, `fn` — or are written as the glyphs
-`⌃⌥⌘⇧` with no separator. `hyper` is shorthand for `ctrl-alt-cmd`, the same combo
-MacTask uses. The last hyphen-piece is always the key, so `cmd--` is ⌘ plus minus.
+Keys & Modifiers
+Modifiers
 
-**Keys** are letters, digits, punctuation (`[`, `;`, `/`, `` ` ``…), `f1`–`f20`, and
-the named ones: `space`, `tab`, `return`, `esc`, `delete`, `forwarddelete`, `home`,
-`end`, `pageup`, `pagedown`, `left`, `right`, `up`, `down`, `help`.
+Modifiers can be written using names or macOS glyphs:
 
-**Chords** are steps separated by spaces. While one is half-typed the menu bar shows
-what you have pressed so far; `Esc` cancels it, and it expires on its own after
-`chord-timeout`.
+Modifier	Aliases
+Control	ctrl, control, ^, ⌃
+Option	alt, opt, option, ⌥
+Command	cmd, command, ⌘
+Shift	shift, ⇧
+Function	fn
 
-The file is re-read the moment you save it — no reload step.
+Multiple glyph modifiers can be combined without separators:
 
-## Checking a config
+⌃⌥⌘F = open -a Finder
 
-```bash
-~/Applications/Chord.app/Contents/MacOS/Chord --list          # the live config
-~/Applications/Chord.app/Contents/MacOS/Chord --list new.conf # one you haven't installed yet
-```
 
-It prints what parsed and, on stderr, what didn't — with line numbers. The menu
-shows the same problems, so a typo is never silent.
+hyper is shorthand for:
 
-Three mistakes are worth calling out because they are caught for you:
+ctrl-alt-cmd
 
-- **Duplicates.** The second binding of a combination is reported, not silently used.
-- **Shadowing.** If `hyper-g` is bound *and* `hyper-g h` exists, the single-key one
-  always wins and the chord could never fire. Chord says which line eats which.
-- **Bad keys.** `ctrl-excape` names the line and the word it could not resolve.
 
-## Notes
+This is the same modifier combination used by MacTask.
 
-- Exactly matched: a binding for `⌘K` does not fire on `⇧⌘K`. Caps lock and the
-  numeric-pad flag are ignored.
-- `fn` is the exception. macOS sets it implicitly on the F-keys and arrows of a
-  laptop keyboard, so it is only checked when a binding actually names it —
-  otherwise `f13 = …` would be unpressable on this machine.
-- A bound key is swallowed, so it never also reaches the app in front. So is a
-  mistyped second press of a chord, which beeps instead of leaking a character
-  into whatever you were typing.
-- The tap runs on its own high-priority thread. macOS disables a tap that responds
-  too slowly; Chord re-arms itself if that happens. The callback only does table
-  lookups — commands are launched on a background queue, never on the tap thread.
-- A command's exit status and first line of stderr land in the menu, so a binding
-  that silently does nothing can be diagnosed without a terminal.
-- Bindings are also clickable in the menu, which is a quick way to test one.
+The final hyphen-separated component is always treated as the key. For example:
 
-## Layout
+cmd-- = echo "Command + minus"
 
-| File | Role |
-|---|---|
-| `Sources/Keys.swift` | Keycode tables, modifier aliases, and what "matches" means |
-| `Sources/Config.swift` | The config format, its errors, and the shadowing check |
-| `Sources/Binder.swift` | The event tap, the chord state machine, running commands |
-| `Sources/Watcher.swift` | Reload-on-save |
-| `Sources/AppDelegate.swift` | Menu bar item, menu, permission handling |
+Keys
+
+Supported keys include:
+
+Letters and digits
+
+Punctuation such as [, ;, /, and `
+
+Function keys f1–f20
+
+space
+
+tab
+
+return
+
+esc
+
+delete
+
+forwarddelete
+
+home
+
+end
+
+pageup
+
+pagedown
+
+left
+
+right
+
+up
+
+down
+
+help
+
+Chords
+
+A chord is a sequence of keys separated by spaces:
+
+hyper-g h = open https://github.com
+hyper-g m = open https://mail.google.com
+
+
+When a chord is partially entered, the menu bar shows the keys pressed so far.
+
+Esc cancels the current chord.
+
+A chord automatically expires after chord-timeout.
+
+The default timeout can be changed in the config:
+
+set chord-timeout 1500
+
+
+While waiting for the next key, Chord swallows the input so it doesn't accidentally reach the application you're using.
+
+Checking a Config
+
+You can validate the currently installed configuration:
+
+~/Applications/Chord.app/Contents/MacOS/Chord --list
+
+
+Or validate a config file before installing it:
+
+~/Applications/Chord.app/Contents/MacOS/Chord --list new.conf
+
+
+Chord reports:
+
+Successfully parsed bindings
+
+Invalid entries
+
+Line numbers for errors
+
+Duplicate bindings
+
+Shadowed chords
+
+Unknown keys
+
+The menu bar shows the same configuration errors, so mistakes never fail silently.
+
+Duplicate Bindings
+
+If the same key combination is defined twice, Chord reports the duplicate instead of silently choosing one.
+
+Shadowed Chords
+
+If both a single key and a longer chord use the same prefix:
+
+hyper-g = echo "single"
+hyper-g h = echo "chord"
+
+
+the single-key binding wins, meaning the longer chord can never fire. Chord reports which binding shadows the other.
+
+Invalid Keys
+
+Unknown keys are reported with both the line number and the invalid key name:
+
+ctrl-excape
+     ^^^^^^ unknown key
+
+Behavior
+Exact Matching
+
+Bindings must match exactly.
+
+For example:
+
+cmd-k = ...
+
+
+does not trigger when shift is also held:
+
+shift + cmd + k
+
+
+Caps Lock and the numeric keypad flag are ignored when matching.
+
+fn Key
+
+fn is handled specially because macOS implicitly sets it for the F-keys and arrow keys on many laptop keyboards.
+
+It is therefore only checked when a binding explicitly includes fn. Without this behavior, bindings such as:
+
+f13 = ...
+
+
+could become impossible to trigger on some keyboards.
+
+Input Consumption
+
+A bound key is swallowed and does not reach the application in front.
+
+The same applies to an incorrect second key while entering a chord. Instead of leaking the key into the active application, Chord consumes it and plays the system alert sound.
+
+Command Results
+
+Command exit status and the first line of stderr are shown in the menu bar menu. This makes it possible to diagnose a command that fails without opening a terminal.
+
+Bindings can also be clicked directly from the menu, providing a quick way to test them.
+
+Reliability
+
+The event tap runs on its own high-priority thread.
+
+macOS can disable an event tap if its callback takes too long to respond. Chord automatically re-arms the tap if this happens.
+
+The tap callback only performs lightweight table lookups. Shell commands are launched asynchronously on a background queue, so command execution never blocks the event tap.
+
+Project Structure
+File	Purpose
+Sources/Keys.swift	Keycode tables, modifier aliases, and matching rules
+Sources/Config.swift	Configuration format, validation, errors, and shadowing detection
+Sources/Binder.swift	Event tap, chord state machine, and command execution
+Sources/Watcher.swift	Configuration reload on save
+Sources/AppDelegate.swift	Menu bar UI, menu controls, and permission handling
+Requirements
+
+macOS
+
+Accessibility permission
+
+No additional runtime dependencies are required.
