@@ -1,314 +1,364 @@
-mac-tools
+# mac-tools
 
-Four small, self-contained macOS tools.
+Small, self-contained macOS utilities for monitoring, controlling, and automating your Mac.
 
-Python tools — standard library only. No installs, no dependencies.
+The project contains four independent tools:
 
-Swift tools — build into menu bar apps with a single script. No Xcode required.
+| Tool | Description |
+|---|---|
+| [`resmon.py`](#resmon) | Monitor CPU and memory, then cap, reprioritize, or suspend an app |
+| [`netmon.py`](#netmon) | Monitor network usage, then cap or block an app's traffic |
+| [`MacTask/`](MacTask) | Record and replay keyboard, mouse, scroll, and gesture input |
+| [`Chord/`](Chord) | Bind keyboard shortcuts and multi-key chords to shell commands |
 
-Tool	Description
-resmon.py	Monitor an app's CPU and memory, then cap, reprioritize, or suspend it
-netmon.py	Monitor an app's network usage and optionally cap or block it
-MacTask/	TinyTask-style input recorder for keyboard, mouse, scroll, and gestures
-Chord/	Bind key combinations, including multi-key chords, to shell commands
-resmon
+The Python tools use **only the Python standard library** — no `pip`, no third-party packages, and no setup required.
 
-A terminal dashboard for watching an application's CPU and memory usage in real time — and changing how much of those resources it gets.
+The Swift tools build into macOS menu bar apps without Xcode.
 
-It tracks the entire process tree, so browser and Electron helper processes are included.
+---
 
-Quick start
+## resmon
+
+A terminal dashboard for monitoring and controlling an application's CPU and memory usage.
+
+`resmon` tracks the **entire process tree**, including helper processes. This is particularly useful for browsers and Electron apps where much of the actual resource usage lives in child processes.
+
+### Quick start
+
+```bash
 ./resmon.py
-
-
-Pick an application from the top resource users, or attach directly:
-
-./resmon.py Chrome       # partial name or command line
-./resmon.py 4213         # PID
-./resmon.py --list       # plain listing, no TUI
-
-
-Requirements: Python 3. Standard library only.
-
-What it shows
-
-CPU and memory usage for the entire process tree
-
-Two-minute CPU and memory sparklines
-
-Live process list
-
-Current CPU cap, niceness, and QoS settings
-
-Real-time changes as you adjust the controls
-
-Controls
-Key	Action
-↓ / ↑ or - / +	Decrease / increase CPU cap by 10%
-0	Remove CPU cap
-[ / ]	Lower / raise scheduling priority
-b	Toggle background QoS
-Space	Suspend / resume
-r	Reset all adjustments
-q	Quit and restore everything
-
-The first CPU-cap adjustment starts near the application's current CPU usage.
-
-100% = one full CPU core.
-
-How the controls work
-CPU cap
-
-The CPU limiter uses SIGSTOP / SIGCONT to duty-cycle the entire process tree.
-
-Instead of blindly assuming that a 50% duty cycle produces 50% CPU usage, resmon measures the CPU time actually consumed during each cycle and adjusts the next one accordingly.
-
-Example measurements on a busy two-process workload:
-
-50% cap → ~51% CPU
-
-25% cap → ~29% CPU
-
-Nice and background QoS
-
-These use macOS's native scheduling mechanisms.
-
-They don't freeze the application — they simply give it less scheduling priority.
-
-Suspend
-
-Suspending stops the process tree completely.
-
-Apps that maintain network connections or depend on wall-clock time may notice the interruption. Browsers and build processes generally handle it fine.
-
-Cleanup
-
-Adjustments are automatically reverted when resmon exits, including on Ctrl-C or a crash.
-
-macOS permissions
-
-macOS allows any user to increase a process's niceness, but only root can decrease it again.
-
-That means ] can be a one-way change when running without sudo.
-
-resmon warns when this happens and prints the exact command needed to undo it:
-
-sudo renice ...
-
-
-If you want priority changes to be fully reversible, run:
-
-sudo ./resmon.py ...
-
-
-CPU limiting and suspending don't require root for your own processes.
-
-netmon
-
-A terminal dashboard for watching an application's network usage and controlling how much bandwidth it can use.
-
-It answers questions like:
-
-Which application is using my network?
-
-and:
-
-Can I slow it down without closing it?
-
-Quick start
-./netmon.py
-
+```
 
 Or attach directly:
 
+```bash
+./resmon.py Chrome       # partial name or command line
+./resmon.py 4213         # PID
+./resmon.py --list       # plain process listing
+```
+
+**Requirements:** macOS + Python 3
+
+No dependencies beyond the Python standard library.
+
+### What it shows
+
+- CPU usage for the entire process tree
+- Memory usage
+- Two-minute CPU and memory sparklines
+- Live process list
+- Current CPU cap
+- Scheduling priority
+- Background QoS state
+- Real-time changes as you adjust the controls
+
+### Controls
+
+| Key | Action |
+|---|---|
+| `↓` / `↑` | Decrease / increase CPU cap by 10% |
+| `-` / `+` | Decrease / increase CPU cap by 10% |
+| `0` | Remove CPU cap |
+| `[` / `]` | Lower / raise scheduling priority |
+| `b` | Toggle background QoS |
+| `Space` | Suspend / resume |
+| `r` | Reset all adjustments |
+| `q` | Quit and restore everything |
+
+The first CPU-cap adjustment starts near the application's current CPU usage.
+
+**100% CPU = one full CPU core.**
+
+### How CPU limiting works
+
+The CPU limiter uses `SIGSTOP` and `SIGCONT` to duty-cycle the entire process tree.
+
+Rather than assuming that a 50% duty cycle produces exactly 50% CPU usage, `resmon` measures how much CPU time the process tree actually consumed and adjusts the next cycle accordingly.
+
+Example measurements on a busy two-process workload:
+
+```text
+50% cap → ~51% CPU
+25% cap → ~29% CPU
+```
+
+### Nice and background QoS
+
+`resmon` also supports macOS's native scheduling controls.
+
+**Nice** changes the process's scheduling priority.
+
+**Background QoS** uses `taskpolicy -b` to deprioritize the application, including its disk and network activity.
+
+Unlike suspending, these mechanisms do not freeze the application.
+
+### Suspend
+
+Suspending stops the process tree completely.
+
+Applications that maintain network connections or depend on wall-clock time may notice the interruption. Browsers, builds, and similar workloads generally handle it without a problem.
+
+### Cleanup
+
+All changes are reverted when `resmon` exits.
+
+This includes:
+
+- CPU caps
+- Suspension
+- QoS changes
+- Scheduling priority changes where permissions allow it
+
+Cleanup also runs when exiting with `Ctrl-C`.
+
+### macOS permissions
+
+macOS allows a normal user to **increase** a process's niceness, but only root can lower it again.
+
+As a result, lowering the priority with `]` can be a one-way change when running without `sudo`.
+
+`resmon` warns when this happens and prints the command needed to restore the original priority.
+
+For fully reversible priority changes, run:
+
+```bash
+sudo ./resmon.py ...
+```
+
+CPU limiting and suspension do not require root when targeting your own processes.
+
+---
+
+## netmon
+
+A terminal dashboard for monitoring and controlling an application's network traffic.
+
+`netmon` shows which processes and sockets are using bandwidth and lets you limit or completely block an application's network access.
+
+### Quick start
+
+```bash
+./netmon.py
+```
+
+Or attach directly:
+
+```bash
 ./netmon.py Chrome       # partial name or command line
 ./netmon.py 4213         # PID
-./netmon.py --list       # plain listing, no TUI
-
+./netmon.py --list       # plain process listing
+```
 
 Check the packet-filter and traffic-shaping setup:
 
+```bash
 sudo ./netmon.py --check
+```
 
+**Requirements:** macOS + Python 3
 
-Requirements: Python 3. Standard library only.
+Monitoring works without `sudo`.
 
-What it shows
+Network shaping requires root.
 
-Incoming and outgoing bandwidth
+### What it shows
 
-Two-minute traffic sparklines
+- Incoming bandwidth
+- Outgoing bandwidth
+- Two-minute traffic sparklines
+- Running traffic totals
+- Every socket held by the process tree
+- Protocol
+- Connection state
+- Remote address
+- Per-socket byte counters
 
-Running totals since attachment
+Sockets are sorted by activity, making it easy to identify the connection responsible for a traffic spike.
 
-Every socket held by the process tree
+### Loopback traffic
 
-Protocol and connection state
+Loopback traffic is excluded by default.
 
-Remote addresses
+Local traffic can be extremely noisy and can overwhelm the display without representing traffic actually leaving your machine.
 
-Per-socket byte counters
+Press `e` to include loopback traffic.
 
-Sockets are sorted by activity, making it easy to find the connection responsible for a spike.
+### Controls
 
-Loopback traffic is excluded by default because it can overwhelm the display without representing traffic leaving your machine.
-
-Press e to include it.
-
-Controls
-Key	Action
-↓ / ↑ or - / +	Decrease / increase bandwidth cap
-0	Remove bandwidth cap
-x	Block the app's network access
-e	Toggle loopback traffic
-r	Reset all adjustments
-q	Quit and restore everything
+| Key | Action |
+|---|---|
+| `↓` / `↑` | Decrease / increase bandwidth cap |
+| `-` / `+` | Decrease / increase bandwidth cap |
+| `0` | Remove bandwidth cap |
+| `x` | Block network access |
+| `e` | Toggle loopback traffic |
+| `r` | Reset all adjustments |
+| `q` | Quit and restore everything |
 
 The first decrease starts near the application's current bandwidth usage.
 
-How bandwidth limiting works
+### How bandwidth limiting works
 
-netmon uses macOS's built-in networking tools:
+`netmon` uses macOS's built-in networking tools:
 
-nettop — bandwidth measurements
+| Tool | Purpose |
+|---|---|
+| `nettop` | Measure network activity |
+| `netstat -anv` | Discover sockets and byte counters |
+| `dummynet` | Shape traffic |
+| `pf` | Route traffic through the shaper |
 
-netstat -anv — active sockets and byte counters
+Network information is refreshed once per second.
 
-dummynet — traffic shaping
+The bandwidth cap uses two dummynet pipes:
 
-pf — routing traffic through the shaper
+- One for incoming traffic
+- One for outgoing traffic
 
-Both monitoring sources are refreshed once per second.
+The pipes are configured to the selected bandwidth limit.
 
-The bandwidth cap uses two dummynet pipes — one for each direction — configured to the selected rate.
+When you press `x`, the shaping rules are replaced with `block drop` rules, cutting the application off from the network.
 
-x replaces those rules with block drop, cutting the application off from the network.
+### Why ports instead of PIDs?
 
-Why ports instead of PIDs?
+macOS's packet filter cannot match traffic directly by process ID.
 
-macOS's packet filter cannot match network traffic directly by process ID.
+Instead, `netmon` identifies an application's active sockets and uses their local ports to build the firewall rules.
 
-Instead, netmon:
+Every second it:
 
-Finds the sockets currently owned by the target process tree.
+1. Finds the sockets belonging to the target process tree.
+2. Extracts their local ports.
+3. Rebuilds the pf rules.
+4. Applies the updated rules.
 
-Extracts their local ports.
+This means a newly opened connection can remain unshaped for at most about one second.
 
-Builds pf rules for those ports.
+There is also a limit of **200 sockets**.
 
-Rebuilds the rules every second.
+If an application has more than 200 sockets, `netmon` shapes its 200 newest sockets and reports the limitation in the status line.
 
-As a result, a newly opened connection can go unshaped for at most about one second.
+### What happens to your firewall?
 
-There is also a 200-socket limit. If an application has more than 200 sockets, netmon shapes its 200 newest sockets and reports that limitation in the status line.
-
-Firewall and pf behavior
-
-netmon does not modify /etc/pf.conf.
+`netmon` does **not** modify `/etc/pf.conf`.
 
 When shaping is enabled, it:
 
-Loads a generated copy of the current /etc/pf.conf with its own anchor references.
+1. Loads a generated copy of the current pf configuration with its own anchor references.
+2. Enables pf with `pfctl -E`.
+3. Places its rules inside a private pf anchor.
+4. Creates the required dummynet pipes.
+5. Removes the rules and pipes when you quit.
+6. Releases its pf reference with `pfctl -X`.
 
-Enables pf with pfctl -E.
+It intentionally does not perform another full pf reload when exiting because pf reloads are the disruptive part.
 
-Places its rules and dummynet configuration inside a private anchor.
+The empty anchor names disappear on the next reboot.
 
-Removes the rules and pipes when you quit.
+### Important macOS caveat
 
-Releases its pf reference with pfctl -X.
+The **initial pf reload can be disruptive**.
 
-It intentionally does not perform a second full pf reload when exiting, because reloads are the disruptive part.
+macOS services can dynamically add anchors to the active pf ruleset. Reloading `/etc/pf.conf` can remove those dynamically inserted anchors.
 
-The empty anchor names disappear on the next boot.
+Before using network shaping, check the current setup:
 
-The important caveat
-
-The first pf reload can be disruptive.
-
-macOS system services can dynamically add anchors to the active pf ruleset. Reloading /etc/pf.conf can remove those dynamically inserted anchors.
-
-Before using the dashboard, you can inspect the current setup and exercise the complete shaping path with:
-
+```bash
 sudo ./netmon.py --check
+```
 
+The check command exercises the complete shaping path and tears it down afterward, allowing you to verify that everything works before using the interactive dashboard.
 
-This lets you verify that everything works before using the interactive controls.
-
-macOS permissions
+### macOS permissions
 
 Monitoring works as your normal user.
 
-Network shaping requires root because pfctl needs access to /dev/pf.
+Network shaping requires root because `pfctl` needs access to `/dev/pf`.
 
 Run:
 
+```bash
 sudo ./netmon.py
+```
 
+Without `sudo`, monitoring still works, but bandwidth caps and network blocking cannot be applied.
 
-Without sudo, monitoring still works, but bandwidth caps and network blocking will not be applied. netmon reports this in the status line instead of pretending the change succeeded.
+`netmon` reports this in the status line instead of pretending the operation succeeded.
 
-MacTask
+---
 
-MacTask/ is a small macOS input recorder inspired by TinyTask.
+## MacTask
 
-It records and replays:
+[`MacTask/`](MacTask) is a small macOS input recorder inspired by TinyTask.
 
-Keyboard input
+It can record and replay:
 
-Mouse movement and clicks
+- Keyboard input
+- Mouse movement
+- Mouse clicks
+- Scrolling
+- Gestures
 
-Scrolling
+See [`MacTask/`](MacTask) for build and usage instructions.
 
-Gestures
+---
 
-See MacTask/ for build and usage instructions.
+## Chord
 
-Chord
-
-Chord/ is a macOS menu bar utility for binding keyboard shortcuts to shell commands.
+[`Chord/`](Chord) is a macOS menu bar utility for binding keyboard shortcuts to shell commands.
 
 It supports:
 
-Single key combinations
+- Single key combinations
+- Multi-key chords
+- Arbitrary shell commands
+- Menu bar operation
 
-Multi-key chords
+See [`Chord/`](Chord) for build and usage instructions.
 
-Arbitrary shell commands
+---
 
-Menu bar operation
+## Requirements
 
-See Chord/ for build and usage instructions.
+| Tool | Requirements |
+|---|---|
+| `resmon.py` | macOS + Python 3 |
+| `netmon.py` | macOS + Python 3 |
+| `MacTask` | macOS + Swift toolchain |
+| `Chord` | macOS + Swift toolchain |
 
-Requirements
-Tool	Requirements
-resmon.py	macOS + Python 3
-netmon.py	macOS + Python 3 + sudo for shaping
-MacTask	macOS + Swift toolchain
-Chord	macOS + Swift toolchain
+### Python tools
 
-The Python tools use only the Python standard library.
+Both Python tools use only the standard library.
 
-No pip install, Homebrew packages, or third-party Python dependencies are required.
+No third-party packages are required.
 
-The Swift tools can be built without Xcode.
+- No `pip`
+- No Homebrew dependencies
+- No virtual environment
+- No setup script
 
-Design goals
+### Swift tools
 
-These tools are intentionally small and self-contained.
+`MacTask` and `Chord` can be built without Xcode.
 
-No Python dependencies
+See the individual directories for build instructions.
 
-No background services
+---
 
-No configuration database
+## Design goals
 
-Use macOS-native mechanisms where possible
+`mac-tools` is intentionally small and self-contained.
 
-Make changes reversible
+The goal is to provide useful macOS utilities without introducing unnecessary infrastructure.
 
-Show what the tool is actually doing
+- **No third-party Python dependencies**
+- **No background services**
+- **No configuration database**
+- **Use macOS-native mechanisms**
+- **Make changes reversible**
+- **Show what the tools are actually doing**
+- **Keep everything usable from the terminal**
+- **Keep each tool independent**
 
-Keep the tools useful from a terminal
-
-Each tool is designed to do one thing without turning into a larger framework.
+Each utility is designed to solve a specific problem without becoming a larger framework.
