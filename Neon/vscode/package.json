@@ -1,0 +1,14 @@
+{
+  "name": "skyline-neon",
+  "displayName": "Skyline Neon",
+  "description": "Neon night-city theme, matching the Skyline wallpaper.",
+  "version": "1.0.0",
+  "publisher": "aarushgupta",
+  "engines": { "vscode": "^1.70.0" },
+  "categories": ["Themes"],
+  "contributes": {
+    "themes": [
+      { "label": "Skyline Neon", "uiTheme": "vs-dark", "path": "./themes/skyline-neon.json" }
+    ]
+  }
+}

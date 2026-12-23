@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Skyline Neon",
+  "version": "1.0.0",
+  "description": "Neon night-city theme, matching the Skyline wallpaper.",
+  "theme": {
+    "colors": {
+      "frame": [15, 8, 32],
+      "frame_inactive": [20, 11, 42],
+      "frame_incognito": [10, 5, 22],
+      "frame_incognito_inactive": [15, 8, 32],
+      "toolbar": [26, 16, 54],
+      "toolbar_text": [232, 227, 255],
+      "toolbar_button_icon": [255, 60, 200],
+      "tab_text": [255, 255, 255],
+      "tab_background_text": [140, 127, 192],
+      "tab_background_text_inactive": [111, 99, 166],
+      "bookmark_text": [232, 227, 255],
+      "omnibox_background": [20, 11, 42],
+      "omnibox_text": [232, 227, 255],
+      "ntp_background": [20, 11, 42],
+      "ntp_text": [232, 227, 255],
+      "ntp_link": [60, 240, 255],
+      "ntp_header": [255, 60, 200],
+      "button_background": [59, 36, 112]
+    },
+    "properties": { "ntp_background_alignment": "bottom" }
+  }
+}
