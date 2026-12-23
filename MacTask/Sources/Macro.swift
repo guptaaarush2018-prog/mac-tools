@@ -7,6 +7,8 @@ struct RecordedEvent: Codable {
     var t: Double
     var type: UInt32
     var data: Data
+    /// Where the event was aimed, for background playback. Older recordings lack it.
+    var target: EventTarget? = nil
 
     var cgEvent: CGEvent? {
         CGEvent(withDataAllocator: kCFAllocatorDefault, data: data as CFData)
@@ -21,6 +23,7 @@ struct Macro: Codable {
 
     var duration: Double { events.last?.t ?? 0 }
     var isEmpty: Bool { events.isEmpty }
+    var canPlayInBackground: Bool { events.contains { $0.target != nil } }
 
     /// Counts by broad category, for the menu's stats line.
     var summary: String {

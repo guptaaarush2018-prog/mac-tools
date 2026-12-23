@@ -97,7 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     DispatchQueue.main.async { self.togglePlay(nil) }
                     return false
                 }
-                if code == 53 && player.isPlaying {   // Esc aborts a runaway playback
+                // Esc aborts a runaway playback, but in the background the user is busy
+                // elsewhere and their Esc is meant for that.
+                if code == 53 && player.isPlaying && !player.isPlayingInBackground {
                     DispatchQueue.main.async { self.player.stop() }
                     return false
                 }
@@ -117,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try? macro.write(to: Paths.lastMacro)
         } else {
             player.stop()
+            player.clearIssues()
             recordStart = Date()
             recorder.start()
         }
@@ -130,6 +133,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             if recorder.isRecording { macro = recorder.finish(name: defaultName()) }
             guard !macro.isEmpty else { NSSound.beep(); return }
+            if player.inBackground && !macro.canPlayInBackground {
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.messageText = "This recording can't play in the background"
+                alert.informativeText = "It doesn't include which apps and windows it was made in. Record it again, or turn off Play in Background."
+                alert.runModal()
+                return
+            }
             player.play(macro)
         }
         refreshUI()
@@ -151,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func clearMacro(_ sender: Any?) {
         player.stop()
         recorder.cancel()
+        player.clearIssues()
         macro = Macro()
         macroURL = nil
         try? macro.write(to: Paths.lastMacro)
@@ -205,6 +217,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         saveSettings()
     }
 
+    @objc func toggleBackground(_ sender: NSMenuItem) {
+        player.inBackground.toggle()
+        saveSettings()
+    }
+
     @objc func quit(_ sender: Any?) { NSApp.terminate(nil) }
 
     // MARK: - Status item
@@ -245,7 +262,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             symbol = "exclamationmark.triangle"
             tint = .systemOrange
         } else {
-            symbol = macro.isEmpty ? "record.circle" : "play.circle"
+            symbol = macro.isEmpty ? "record.circle"
+                : player.issues.isEmpty ? "play.circle" : "exclamationmark.circle"
         }
 
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "MacTask")
@@ -256,6 +274,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // MARK: - Menu
+
+    func menuWillOpen(_ menu: NSMenu) { recorder.ownMenu(open: true) }
+    func menuDidClose(_ menu: NSMenu) { recorder.ownMenu(open: false) }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -295,6 +316,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, player.isPlaying ? "Stop Playback" : "Play",
             #selector(togglePlay(_:)), key: "p", mods: [.control, .option, .command])
             .isEnabled = !macro.isEmpty || player.isPlaying || recorder.isRecording
+
+        let bg = add(menu, "Play in Background", #selector(toggleBackground(_:)), key: "")
+        bg.state = player.inBackground ? .on : .off
+        bg.toolTip = "Plays into the apps you recorded in, so you can keep working in another window."
+
+        if !player.isPlaying && !player.issues.isEmpty {
+            let n = player.issues.values.reduce(0, +)
+            let item = NSMenuItem(title: "\(n) step\(n == 1 ? "" : "s") couldn't be done", action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            for (issue, count) in player.issues.sorted(by: { $0.key < $1.key }) {
+                sub.addItem(withTitle: count > 1 ? "\(issue) (\(count)×)" : issue, action: nil, keyEquivalent: "")
+            }
+            item.submenu = sub
+            menu.addItem(item)
+        }
 
         menu.addItem(.separator())
 
@@ -350,7 +386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .isEnabled = !macro.isEmpty
 
         menu.addItem(.separator())
-        let hint = NSMenuItem(title: "Esc stops playback", action: nil, keyEquivalent: "")
+        let hint = NSMenuItem(title: player.inBackground ? "⌃⌥⌘P stops playback" : "Esc stops playback", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(hint)
         add(menu, "Quit MacTask", #selector(quit(_:)), key: "q", mods: [.command])
@@ -378,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let d = UserDefaults.standard
         d.set(player.repeats, forKey: "repeats")
         d.set(player.speed, forKey: "speed")
+        d.set(player.inBackground, forKey: "playInBackground")
         d.set(recorder.captureMouseMoves, forKey: "captureMouseMoves")
         d.set(player.restoreCursorWhenDone, forKey: "restoreCursor")
     }
@@ -388,6 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                               "captureMouseMoves": true, "restoreCursor": true])
         player.repeats = d.integer(forKey: "repeats")
         player.speed = d.double(forKey: "speed")
+        player.inBackground = d.bool(forKey: "playInBackground")
         recorder.captureMouseMoves = d.bool(forKey: "captureMouseMoves")
         player.restoreCursorWhenDone = d.bool(forKey: "restoreCursor")
     }

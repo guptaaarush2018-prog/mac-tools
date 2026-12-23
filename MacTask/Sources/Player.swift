@@ -12,6 +12,12 @@ final class Player {
     var repeats: Int = 1
     var gapBetweenLoops: Double = 0.25
     var restoreCursorWhenDone = true
+    /// Send events to the apps they were recorded in, leaving the cursor and focus alone.
+    var inBackground = false
+    /// True while a background playback is running, whatever the setting is now.
+    private(set) var isPlayingInBackground = false
+    /// Steps the last background playback couldn't do. Main thread only.
+    private(set) var issues: [String: Int] = [:]
 
     /// (currentLoop, totalLoops, fractionThroughThisLoop) on the playback thread.
     var onProgress: ((Int, Int, Double) -> Void)?
@@ -19,7 +25,9 @@ final class Player {
 
     func play(_ macro: Macro) {
         guard !macro.isEmpty else { return }
-        lock.withLock { isPlaying = true; stopRequested = false }
+        let background = inBackground
+        issues = [:]
+        lock.withLock { isPlaying = true; isPlayingInBackground = background; stopRequested = false }
 
         let speed = max(self.speed, 0.05)
         let repeats = self.repeats
@@ -31,6 +39,7 @@ final class Player {
             guard let self else { return }
             var loop = 0
             let duration = max(macro.duration, 0.0001)
+            let session = background ? BackgroundSession() : nil
 
             while !self.shouldStop && (repeats == 0 || loop < repeats) {
                 loop += 1
@@ -42,27 +51,31 @@ final class Player {
                     let now = CFAbsoluteTimeGetCurrent()
                     if target > now { Thread.sleep(forTimeInterval: target - now) }
                     if self.shouldStop { break }
-                    Player.post(e)
+                    if let session { session.perform(e) } else { Player.post(e) }
                     self.onProgress?(loop, repeats, e.t / duration)
                 }
 
+                session?.finish()
                 if self.shouldStop { break }
                 if repeats == 0 || loop < repeats { Thread.sleep(forTimeInterval: gap) }
             }
 
-            if restore, let origin {
+            if session == nil, restore, let origin {
                 if let mv = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
                                     mouseCursorPosition: origin, mouseButton: .left) {
                     mv.setIntegerValueField(.eventSourceUserData, value: kMacTaskMagic)
                     mv.post(tap: .cghidEventTap)
                 }
             }
-            Player.releaseAllModifiers()
+            if session == nil { Player.releaseAllModifiers() }
 
-            self.lock.withLock { self.isPlaying = false; self.stopRequested = false }
-            DispatchQueue.main.async { self.onFinished?() }
+            self.lock.withLock { self.isPlaying = false; self.isPlayingInBackground = false; self.stopRequested = false }
+            let issues = session?.issues ?? [:]
+            DispatchQueue.main.async { self.issues = issues; self.onFinished?() }
         }
     }
+
+    func clearIssues() { issues = [:] }
 
     func stop() { lock.withLock { stopRequested = true } }
 

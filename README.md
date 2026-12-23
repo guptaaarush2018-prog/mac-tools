@@ -1,15 +1,19 @@
 # mac-tools
 
-Four small Mac utilities I wrote because I wanted them and didn't want to install something huge to get them.
+A handful of small Mac utilities I wrote because I wanted them and didn't want to install something huge to get them.
 
 | Tool | What it's for |
 |---|---|
 | [`resmon.py`](#resmon) | See what an app is doing to your CPU and memory, then slow it down or pause it |
 | [`netmon.py`](#netmon) | See what an app is sending and receiving, then limit it or cut it off |
+| [`memsweep.py`](#memsweep) | Find wasted memory (leftover dev processes, idle servers, swap-heavy apps) and get it back |
+| [`Gauge/`](Gauge) | Menu bar CPU and memory monitor showing the top processes |
+| [`Skyline/`](Skyline) | Live pixel-art city wallpaper that reacts to memory, CPU and the weather (~21 MB) |
+| [`Neon/`](Neon) | Skyline Neon theme for VS Code, Terminal.app and the zsh prompt |
 | [`MacTask`](MacTask) | Record your mouse and keyboard, then play it back |
 | [`Chord`](Chord) | Run any shell command from a keyboard shortcut |
 
-The two Python tools need only Python 3, with nothing to `pip install`. The two Swift apps live in the menu bar and build without Xcode, using the Swift command line tools.
+The Python tools need only Python 3, with nothing to `pip install`. The Swift apps build without Xcode, using the Swift command line tools.
 
 ```bash
 git clone https://github.com/guptaaarush2018-prog/mac-tools.git
@@ -46,6 +50,8 @@ One catch: macOS lets you lower an app's priority as a normal user, but only roo
 ./netmon.py Chrome          # watch only
 sudo ./netmon.py Chrome     # watch and limit
 sudo ./netmon.py --check    # test that limiting works on your Mac
+./netmon.py --list         # just print the top network users
+./netmon.py --all-interfaces Chrome   # include loopback traffic from the start
 ```
 
 You get live traffic in and out, plus every open connection sorted by how busy it is.
@@ -62,6 +68,46 @@ You get live traffic in and out, plus every open connection sorted by how busy i
 **Before you limit anything, run `--check`.** Limiting uses macOS's built-in firewall, `pf`, and switching it on reloads the active rules. That can drop rules other macOS services added while running. netmon never edits `/etc/pf.conf`, and it removes its own rules when you quit.
 
 The firewall can't match by app, so netmon finds the app's ports every second and limits those. A brand new connection can slip through for about a second, and only the newest 200 connections are covered.
+
+## memsweep
+
+The routine cleanup for a 16 GB Mac. [memguard](../memguard) steps in when macOS is about to run out of memory. memsweep is what you run before that: it shows where your memory went and what you can safely get back.
+
+```bash
+./memsweep.py            # report, then pick what to clean
+./memsweep.py --report   # report only
+./memsweep.py --auto     # clean only the "safe" items, no questions (for cron/launchd)
+./memsweep.py --json     # findings as JSON
+```
+
+| Finding | What it is | Cleaned |
+|---|---|---|
+| **Leftover** | A dev process whose parent died: a `node`/`python` dev server, watcher, or headless Chrome for Testing that nothing is using any more | ✓ safe (also by `--auto`) |
+| **Idle server** | A local dev server on a port that has used no CPU and has been up for over 30 minutes | asks |
+| **Ollama model** | A model still loaded in RAM | asks (`ollama stop`) |
+| **Restart** | An app holding 1 GB or more in swap/compression (footprint minus resident memory). After a memory crunch, swap stays full until those apps restart | asks; normal Quit, then reopen |
+
+What it never touches: other users' processes, launchd agents, the app in front, and its own terminal and that terminal's parents. An app you're using shows up as **you**: memsweep tells you what restarting it would give back, and you do it yourself.
+
+Tests (one starts and stops a real orphaned `node` process): `python3 test_memsweep.py`.
+
+## Gauge
+
+[`Gauge/`](Gauge) is a menu bar app showing CPU and memory use, like `CPU 17%  MEM 13.1G`. Click it to see the top processes by CPU and by memory, grouped by app, with quit and force-quit options.
+
+```bash
+cd Gauge && ./build.sh --login --run   # build, start at login, launch
+```
+
+## Skyline
+
+[`Skyline/`](Skyline) is a live pixel-art city for your desktop. The sky follows the clock and a stickman runs across the rooftops. The city reacts to your Mac: smog builds as swap fills, the city gets busier with CPU load, and the sky shows the real weather. It scrolls smoothly at 60 fps and uses about 21 MB and 4–5% of one core.
+
+```bash
+cd Skyline && ./build.sh --login --run   # build, start at login, launch
+```
+
+[`Neon/`](Neon) is a matching theme for VS Code, Terminal.app and the zsh prompt: `cd Neon && ./install.sh`.
 
 ## MacTask and Chord
 
