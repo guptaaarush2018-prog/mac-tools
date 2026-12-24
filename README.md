@@ -107,7 +107,7 @@ cd Gauge && ./build.sh --login --run   # build, start at login, launch
 cd Skyline && ./build.sh --login --run   # build, start at login, launch
 ```
 
-[`Neon/`](Neon) is a matching theme for VS Code, Terminal.app and the zsh prompt: `cd Neon && ./install.sh`.
+[`Neon/`](Neon) is a matching theme for VS Code, Terminal.app and the zsh prompt: `cd Neon && ./install.sh` (add `--uninstall` to remove it).
 
 ## MacTask and Chord
 
