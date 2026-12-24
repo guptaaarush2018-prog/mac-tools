@@ -117,3 +117,17 @@ cd Chord && ./build.sh --run
 ```
 
 Both need Accessibility permission, and they'll open the right settings page the first time. Each has its own guide: [MacTask](MacTask/README.md), [Chord](Chord/README.md).
+
+## Systems & OS Engineering Highlights
+
+Most of these tools talk to macOS directly rather than through a library, so here is what each one actually calls.
+
+resmon caps CPU by sending `SIGSTOP` and `SIGCONT` to the whole process tree in a 0.2 second duty cycle, then reads back how much CPU time the tree really used and corrects. Priority goes through `renice` and background mode through `taskpolicy`. macOS `renice` exits 0 even when it quietly refuses a change, so resmon reads the new value back from `ps` instead of trusting the exit code. On quit it sends a final `SIGCONT` and restores priority and QoS.
+
+netmon gets per-process byte counts from `nettop` in delta mode and the open connections from one `netstat -anv` pass. It runs `nettop` on a pty, because into a pipe it block-buffers, and wraps it in a small shell that watches netmon's pid, so `nettop` goes away even if netmon is killed hard. Limits use dummynet pipes (`dnctl`) and rules in a private `pf` anchor. It enables `pf` with a reference token (`pfctl -E`), releases that token on exit (`pfctl -X`), and never writes to `/etc`.
+
+memsweep and Gauge read per-process CPU time and memory footprint from `proc_pid_rusage`, which gives the same footprint number Activity Monitor shows. memsweep calls it through `ctypes` from `libproc.dylib`, so it still needs nothing beyond Python 3; Gauge uses it for your own processes and falls back to `ps` for system ones. System totals come from `sysctl` (`vm.swapusage`, `kern.memorystatus_vm_pressure_level`, `hw.memsize`), and Gauge also uses the Mach `host_statistics` calls for CPU load and VM page counts. memsweep only calls a process leftover when it belongs to you, has been reparented to pid 1 and isn't a launchd agent. It stops the tree with `SIGTERM`, waits up to 5 seconds, then sends `SIGKILL` to anything still running.
+
+MacTask and Chord both use a session-wide `CGEventTap` and turn it back on when macOS disables it. MacTask can replay events into an app in the background with `postToPid`, using positions relative to the window and two private functions it looks up with `dlsym` (`CGEventSetWindowLocation` and `_AXUIElementGetWindow`). Chord watches its config folder with a `DispatchSource` file-system source and reloads once per save, since one save can fire several events.
+
+Skyline draws into a borderless window at the desktop window level, above the wallpaper and below the icons, and animates from a `CADisplayLink`. Every 3 seconds it reads swap use, memory pressure and CPU load with the same `sysctl` and Mach calls as Gauge. Gauge and Skyline start at login through a plist in `~/Library/LaunchAgents`.
