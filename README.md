@@ -9,6 +9,7 @@ A handful of small Mac utilities I wrote because I wanted them and didn't want t
 | [`memsweep.py`](#memsweep) | Find wasted memory (leftover dev processes, idle servers, swap-heavy apps) and get it back |
 | [`Gauge/`](Gauge) | Menu bar CPU and memory monitor showing the top processes |
 | [`Skyline/`](Skyline) | Live pixel-art city wallpaper that reacts to memory, CPU and the weather (~21 MB) |
+| [`TossFX/`](TossFX) | Throws a file's icon into a trash can or a bonfire when you delete it |
 | [`Neon/`](Neon) | Skyline Neon theme for VS Code, Terminal.app and the zsh prompt |
 | [`MacTask`](MacTask) | Record your mouse and keyboard, then play it back |
 | [`Chord`](Chord) | Run any shell command from a keyboard shortcut |
@@ -108,6 +109,14 @@ cd Skyline && ./build.sh --login --run   # build, start at login, launch
 ```
 
 [`Neon/`](Neon) is a matching theme for VS Code, Terminal.app and the zsh prompt: `cd Neon && ./install.sh` (add `--uninstall` to remove it).
+
+## TossFX
+
+[`TossFX/`](TossFX) is a menu bar app that plays a short animation when you delete a file: its icon flies from your mouse into a trash can or a bonfire. It never touches the files themselves, and it needs no permissions.
+
+```bash
+cd TossFX && scripts/build-app.sh && open build/TossFX.app
+```
 
 ## MacTask and Chord
 
